@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/models/wasm/
+.DS_Store
+print/summons-preview.png
+*.log
+

@@ -1,0 +1,59 @@
+:root {
+  /* Precinct desk & surfaces */
+  --desk: #131210;
+  --desk-elev: #1d1a16;
+  --desk-card: #24201b;
+  --desk-border: #3a342c;
+  --desk-border-strong: #534a3e;
+
+  /* Aged manila dossier & Polaroid stock */
+  --paper: #e7dcc2;
+  --paper-deep: #d8c9a5;
+  --paper-edge: #bba982;
+  --polaroid: #f8f5ec;
+  --polaroid-edge: #dfd8c8;
+
+  /* Ink & typography colors */
+  --ink: #1a1714;
+  --ink-soft: #3f3830;
+  --ink-muted: #665b4d;
+  --chalk: #f0e8d6;
+  --chalk-soft: #cfc4ad;
+  --chalk-muted: #9e917a;
+
+  /* Semantic precinct accents */
+  --crimson: #b91c1c;
+  --crimson-deep: #8b1515;
+  --crimson-bright: #dc2626;
+  --amber: #ca8a04;
+  --amber-bright: #eab308;
+  --amber-ink: #1a1405;
+  --green: #15803d;
+  --green-deep: #0f5c2c;
+  --green-bright: #16a34a;
+  --brass: #b89342;
+  --brass-dark: #7d6124;
+
+  /* Type stacks (with safe offline system fallbacks) */
+  --font-type: 'Special Elite', 'Courier Prime', 'Courier New', Courier, monospace;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Layout & rhythm */
+  --app-max-w: 460px;
+  --topbar-h: 58px;
+  --pad-x: 14px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --tap-min: 48px;
+
+  /* Warm tactile shadows (no neon glows) */
+  --shadow-paper: 0 3px 10px rgba(0, 0, 0, 0.38), 0 1px 0 rgba(255, 250, 236, 0.45) inset;
+  --shadow-polaroid: 0 8px 20px rgba(0, 0, 0, 0.48), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-desk: 0 10px 28px rgba(0, 0, 0, 0.55);
+
+  /* Safe-area insets */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}

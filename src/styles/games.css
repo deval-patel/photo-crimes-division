@@ -1,0 +1,184 @@
+/* Interactive tools, mugshot booth, live coach, and mini-game base styles.
+ * Harmonized with tokens.css for zero horizontal overflow at 412px. */
+
+.drill-panel {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(255, 252, 240, 0.38), transparent 45%),
+    linear-gradient(180deg, #ede2c9 0%, var(--paper) 45%, var(--paper-deep) 100%);
+  color: var(--ink);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.drill-panel .section-card__kicker {
+  color: #574938;
+  border-bottom-color: rgba(26, 23, 20, 0.16);
+}
+
+.drill-panel #drill-heading {
+  color: var(--crimson-deep);
+}
+
+.drill-panel .text-muted {
+  color: #574938;
+}
+
+.drill-panel__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #14532d;
+  background: rgba(21, 128, 61, 0.18);
+  border: 1px solid var(--green);
+  padding: 3px 8px;
+  border-radius: 3px;
+}
+
+/* Shared container sizing inside games & camera coaches */
+.drill-panel button,
+.mugshot-host button,
+.coach-host button,
+.drill-panel label,
+.mugshot-host label,
+.coach-host label {
+  min-height: var(--tap-min);
+}
+
+.drill-panel input[type='range'],
+.coach-host input[type='range'] {
+  width: 100%;
+  accent-color: var(--amber);
+  min-height: 36px;
+}
+
+.pcd-tool,
+.game-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--chalk);
+  width: 100%;
+  min-width: 0;
+}
+
+.pcd-tool button,
+.game-root button {
+  min-height: var(--tap-min);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-type);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 10px 14px;
+  touch-action: manipulation;
+}
+
+.pcd-viewport,
+.game-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #0e0d0b;
+  border: 2px solid var(--desk-border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.pcd-viewport video,
+.pcd-viewport canvas,
+.pcd-viewport img,
+.game-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pcd-readout,
+.game-readout {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #0f0e0c;
+  border: 1px solid var(--desk-border-strong);
+  color: var(--chalk);
+  text-align: center;
+}
+
+.pcd-feedback,
+.game-feedback {
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--desk-card);
+  border-left: 4px solid var(--amber);
+  color: var(--chalk);
+}
+
+.pcd-actions,
+.game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pcd-actions > *,
+.game-actions > * {
+  flex: 1 1 140px;
+}
+
+.lineup-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Match exact classes rendered by src/tools/* */
+.pcd-live-coach,
+.pcd-mugshot-booth,
+.game-crop,
+.game-thirds,
+.game-blinker,
+.game-lineup {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.lineup-suspect-btn {
+  transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lineup-suspect-btn:hover,
+.lineup-suspect-btn:focus-visible {
+  border-color: var(--amber);
+  transform: translateY(-1px);
+}
+
+.blinker-card {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.pcd-coach-viewport,
+.pcd-mugshot-frame {
+  max-width: 100%;
+}
+
+/* Keep the Polaroid subject marker crisp inside thirdsGame on dark/light photos */
+.game-thirds-node {
+  box-shadow: 0 0 0 2px rgba(26, 23, 20, 0.55) !important;
+}
+

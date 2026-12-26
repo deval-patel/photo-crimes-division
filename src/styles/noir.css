@@ -1,0 +1,394 @@
+/* Physical precinct textures, stamps, Polaroids, manila folders, crime tape & animations */
+
+@keyframes stampSlam {
+  0% {
+    opacity: 0;
+    transform: scale(2.4) rotate(-18deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.92) rotate(-7deg);
+  }
+  78% {
+    transform: scale(1.06) rotate(-9deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-8deg);
+  }
+}
+
+@keyframes stampSlamInline {
+  0% {
+    opacity: 0;
+    transform: scale(2.15) rotate(-14deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-6deg);
+  }
+  82% {
+    transform: scale(1.04) rotate(-8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-7deg);
+  }
+}
+
+@keyframes scanSweep {
+  0% {
+    top: 4%;
+  }
+  50% {
+    top: 90%;
+  }
+  100% {
+    top: 4%;
+  }
+}
+
+@keyframes viewFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Manila case folder surface */
+.manila-surface {
+  position: relative;
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(255, 252, 240, 0.38), transparent 45%),
+    linear-gradient(180deg, #ede2c9 0%, var(--paper) 45%, var(--paper-deep) 100%);
+  color: var(--ink);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+}
+
+/* Manila folder tab cutout sitting flush on top edge */
+.folder-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ede2c9;
+  color: var(--ink);
+  border: 1px solid var(--paper-edge);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  padding: 3px 10px 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  position: relative;
+  z-index: 2;
+  margin-left: 10px;
+  margin-bottom: -1px;
+  box-shadow: 0 -1px 0 rgba(255, 252, 240, 0.5) inset;
+}
+
+.folder-tab--crimson {
+  background: var(--crimson);
+  color: #fff6f2;
+  border-color: var(--crimson-deep);
+  box-shadow: none;
+}
+
+.folder-tab--green {
+  background: var(--green);
+  color: #f0fdf4;
+  border-color: var(--green-deep);
+  box-shadow: none;
+}
+
+.folder-tab--amber {
+  background: var(--amber);
+  color: var(--amber-ink);
+  border-color: #9e6b03;
+  box-shadow: none;
+}
+
+/* Brass paperclip SVG decorator */
+.paperclip-svg {
+  width: 20px;
+  height: 36px;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+}
+
+/* Rubber stamps */
+.stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-type);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  padding: 6px 12px 5px;
+  border: 3px solid currentColor;
+  border-radius: 4px;
+  position: relative;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.stamp::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.stamp--acquitted {
+  color: var(--green);
+  background: rgba(248, 245, 236, 0.86);
+}
+
+.stamp--guilty {
+  color: var(--crimson);
+  background: rgba(248, 245, 236, 0.88);
+}
+
+.stamp--crimson-ink {
+  color: var(--crimson);
+  background: transparent;
+}
+
+.stamp--amber-ink {
+  color: var(--amber-bright);
+  background: rgba(19, 18, 16, 0.65);
+}
+
+.stamp--slam-center {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 4;
+  font-size: 20px;
+  padding: 6px 12px 5px;
+  border-width: 3.5px;
+  transform-origin: center;
+  animation: stampSlam 0.42s cubic-bezier(0.22, 1.32, 0.36, 1) forwards;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+}
+
+.stamp--slam-inline {
+  font-size: 24px;
+  padding: 8px 16px 6px;
+  border-width: 4px;
+  animation: stampSlamInline 0.42s cubic-bezier(0.22, 1.32, 0.36, 1) forwards;
+}
+
+/* Polaroid card frame */
+.polaroid {
+  background: var(--polaroid);
+  border: 1px solid var(--polaroid-edge);
+  padding: 8px 8px 26px;
+  border-radius: 3px;
+  box-shadow: var(--shadow-polaroid);
+  color: var(--ink);
+  transition: transform 0.2s ease;
+}
+
+.polaroid--tilt-l {
+  transform: rotate(-1.2deg);
+}
+
+.polaroid--tilt-r {
+  transform: rotate(1.2deg);
+}
+
+.polaroid--flat {
+  transform: none;
+}
+
+.polaroid__frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #1b1916;
+  overflow: hidden;
+  border: 1px solid rgba(26, 23, 20, 0.14);
+}
+
+.polaroid__frame--contain {
+  aspect-ratio: auto;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.polaroid__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.polaroid__caption {
+  margin-top: 8px;
+  font-family: var(--font-type);
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+/* Crime-scene caution tape divider */
+.tape-divider {
+  width: 100%;
+  height: 12px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--amber) 0px,
+    var(--amber) 10px,
+    #181512 10px,
+    #181512 20px
+  );
+  border-top: 1px solid #0e0c0a;
+  border-bottom: 1px solid #0e0c0a;
+  opacity: 0.92;
+}
+
+.tape-banner {
+  width: 100%;
+  background: var(--amber);
+  color: var(--amber-ink);
+  border-top: 2px solid #14110e;
+  border-bottom: 2px solid #14110e;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  padding: 4px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Signature offense crimson pill/tag (no pulse) */
+.sig-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--crimson);
+  color: #fff6f2;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 7px;
+  border-radius: 3px;
+  border: 1px solid var(--crimson-deep);
+}
+
+/* Pushpin */
+.pushpin {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #f87171 0%, var(--crimson) 62%, #680f0f 100%);
+  border: 1px solid #450a0a;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.pushpin--brass {
+  background: radial-gradient(circle at 35% 32%, #f3dc97 0%, var(--brass) 65%, var(--brass-dark) 100%);
+  border-color: #4f3b11;
+}
+
+.pushpin--green {
+  background: radial-gradient(circle at 35% 32%, #4ade80 0%, var(--green) 65%, #0b4420 100%);
+  border-color: #073317;
+}
+
+/* Forensics scanner overlay while analyzing */
+.lab-scanner {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(14, 13, 11, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.lab-scanner__box {
+  width: 100%;
+  max-width: 340px;
+  background: var(--desk-elev);
+  border: 2px solid var(--amber);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  text-align: center;
+  box-shadow: var(--shadow-desk);
+}
+
+.lab-scanner__viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #0d0c0a;
+  border: 1px solid var(--desk-border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.lab-scanner__thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: contrast(1.08) sepia(0.22);
+  opacity: 0.72;
+}
+
+.lab-scanner__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--crimson-bright);
+  box-shadow: 0 0 10px rgba(220, 38, 38, 0.65);
+  animation: scanSweep 1.35s ease-in-out infinite;
+}
+
+.lab-scanner__title {
+  font-family: var(--font-type);
+  font-size: 18px;
+  color: var(--amber-bright);
+  letter-spacing: 0.08em;
+  margin-bottom: 6px;
+}
+
+.lab-scanner__sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--chalk-soft);
+}
+
+.view-enter {
+  animation: viewFadeIn 0.22s ease-out both;
+}
