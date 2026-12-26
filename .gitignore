@@ -5,3 +5,6 @@ public/models/wasm/
 print/summons-preview.png
 *.log
 
+
+__pycache__/
+*.pyc

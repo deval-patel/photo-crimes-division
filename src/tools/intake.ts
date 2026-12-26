@@ -9,10 +9,18 @@ export interface MugshotBoothOptions {
 
 const HEIGHT_MARKS = ["6'4\"", "6'2\"", "6'0\"", "5'10\"", "5'8\"", "5'6\"", "5'4\"", "5'2\"", "5'0\""];
 
-function drawHeightChart(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+function drawHeightChart(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  ink = false,
+): void {
   const topY = Math.round(h * 0.08);
   const bottomY = Math.round(h * 0.77);
   const step = (bottomY - topY) / (HEIGHT_MARKS.length - 1);
+  // Light lines for dark photo backdrops; graphite lines for the paper sketch
+  const majorLine = ink ? 'rgba(38, 33, 27, 0.3)' : 'rgba(248, 245, 236, 0.36)';
+  const minorLine = ink ? 'rgba(38, 33, 27, 0.22)' : 'rgba(248, 245, 236, 0.2)';
 
   ctx.save();
   ctx.font = `600 ${Math.round(w * 0.032)}px "JetBrains Mono", monospace`;
@@ -21,7 +29,7 @@ function drawHeightChart(ctx: CanvasRenderingContext2D, w: number, h: number): v
   HEIGHT_MARKS.forEach((label, idx) => {
     const y = topY + idx * step;
     // Major horizontal line
-    ctx.strokeStyle = 'rgba(248, 245, 236, 0.36)';
+    ctx.strokeStyle = majorLine;
     ctx.lineWidth = idx % 2 === 0 ? 2 : 1;
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -42,7 +50,7 @@ function drawHeightChart(ctx: CanvasRenderingContext2D, w: number, h: number): v
     // Half-mark tick between rows
     if (idx < HEIGHT_MARKS.length - 1) {
       const midY = y + step * 0.5;
-      ctx.strokeStyle = 'rgba(248, 245, 236, 0.2)';
+      ctx.strokeStyle = minorLine;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, midY);
@@ -179,6 +187,62 @@ function compositeMugshot(
   return canvas.toDataURL('image/jpeg', 0.88);
 }
 
+const SUSPECT_SKETCH_URL = `${import.meta.env.BASE_URL}evidence/suspect-sketch.webp`;
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Failed to load ${src}`));
+    img.src = src;
+  });
+}
+
+/** Forensic composite sketch of the defendant, booked with height chart + slate. */
+async function renderSuspectSketchMugshot(opts: MugshotBoothOptions): Promise<string> {
+  const sketch = await loadImage(SUSPECT_SKETCH_URL);
+  const w = 640;
+  const h = 800;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#e7dcc2';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(sketch, 0, 0, w, h);
+
+  // Faint manila wash so the paper matches the case-file palette
+  ctx.fillStyle = 'rgba(231, 220, 194, 0.16)';
+  ctx.fillRect(0, 0, w, h);
+
+  drawHeightChart(ctx, w, h, true);
+
+  // Soft edge burn like an old file photo
+  const burn = ctx.createRadialGradient(w * 0.5, h * 0.42, w * 0.3, w * 0.5, h * 0.5, h * 0.74);
+  burn.addColorStop(0, 'rgba(60, 48, 32, 0)');
+  burn.addColorStop(1, 'rgba(60, 48, 32, 0.3)');
+  ctx.fillStyle = burn;
+  ctx.fillRect(0, 0, w, h);
+
+  const badgeText = 'COMPOSITE SKETCH • REFUSED CAM';
+  ctx.save();
+  ctx.font = '700 15px "JetBrains Mono", monospace';
+  const badgeW = Math.max(256, Math.ceil(ctx.measureText(badgeText).width) + 22);
+  ctx.fillStyle = 'rgba(185, 28, 28, 0.92)';
+  ctx.fillRect((w - badgeW) / 2, 14, badgeW, 30);
+  ctx.fillStyle = '#f8f5ec';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(badgeText, w / 2, 29);
+  ctx.restore();
+
+  drawSlatePlacard(ctx, w, h, opts.defendantName, opts.bookingNumber);
+
+  return canvas.toDataURL('image/jpeg', 0.88);
+}
+
+/** Offline-safe fallback if the sketch asset can't be loaded. */
 function renderSilhouetteMugshot(opts: MugshotBoothOptions): string {
   const w = 640;
   const h = 800;
@@ -314,7 +378,7 @@ export function mountMugshotBooth(
         <div id="mugshot-no-cam" hidden style="position:absolute;inset:0 0 24% 0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px 58px;text-align:center;gap:8px;">
           <span style="font-family:var(--font-mono,'JetBrains Mono',monospace);font-size:10.5px;letter-spacing:0.1em;padding:3px 8px;border:1px solid var(--amber,#ca8a04);color:#fde68a;background:rgba(19,18,16,0.78);">CAMERA STANDBY</span>
           <span style="font-family:var(--font-type,'Special Elite',serif);font-size:16.5px;line-height:1.2;color:var(--paper,#e7dcc2);">NO FRONT CAMERA DETECTED</span>
-          <span style="font-family:var(--font-sans,'IBM Plex Sans',sans-serif);font-size:12.5px;line-height:1.35;color:rgba(231,220,194,0.84);max-width:230px;">Upload a photo or book with the Suspect Silhouette Sketch below.</span>
+          <span style="font-family:var(--font-sans,'IBM Plex Sans',sans-serif);font-size:12.5px;line-height:1.35;color:rgba(231,220,194,0.84);max-width:230px;">Upload a photo or book with the Official Suspect Sketch below.</span>
         </div>
 
         <!-- Precinct slate placard -->
@@ -344,7 +408,7 @@ export function mountMugshotBooth(
           </div>
 
           <button id="mugshot-silhouette-btn" type="button" style="min-height:48px;width:100%;padding:10px 14px;border-radius:6px;border:1.5px dashed var(--amber,#ca8a04);background:rgba(202,138,4,0.12);color:#fde68a;font-family:var(--font-mono,'JetBrains Mono',monospace);font-size:12px;font-weight:700;letter-spacing:0.04em;cursor:pointer;">
-            Use Suspect Silhouette Sketch
+            Use Official Suspect Sketch
           </button>
         </div>
 
@@ -397,7 +461,7 @@ export function mountMugshotBooth(
   function onCaptureClick(): void {
     if (disposed || booked) return;
     if (!videoEl.videoWidth || !videoEl.videoHeight) {
-      statusEl.textContent = 'Camera still initializing — try silhouette or upload.';
+      statusEl.textContent = 'Camera still initializing — try the sketch or upload.';
       return;
     }
     playShutterClick(soundEnabled);
@@ -438,9 +502,15 @@ export function mountMugshotBooth(
   }
 
   function onSilhouetteClick(): void {
-    if (disposed || booked) return;
-    const dataUrl = renderSilhouetteMugshot(opts);
-    finishBooking(dataUrl, 'Suspect silhouette sketch filed.');
+    if (disposed || booked || silhouetteBtn.disabled) return;
+    silhouetteBtn.disabled = true;
+    statusEl.textContent = 'Sketch artist pulling the file…';
+    renderSuspectSketchMugshot(opts)
+      .then((dataUrl) => finishBooking(dataUrl, 'Forensic composite sketch filed.'))
+      .catch(() => finishBooking(renderSilhouetteMugshot(opts), 'Suspect silhouette sketch filed.'))
+      .finally(() => {
+        if (!disposed) silhouetteBtn.disabled = false;
+      });
   }
 
   captureBtn.addEventListener('click', onCaptureClick);
