@@ -1,6 +1,5 @@
-import { analyzeImage } from '../lab/analyze';
-import { detectFaces } from '../lab/faces';
-import { canvasToImageData, loadImageToCanvas, makeThumbnailDataUrl } from '../lab/imageUtils';
+import { makeThumbnailDataUrl } from '../lab/imageUtils';
+import { runForensics } from '../lab/pipeline';
 import { evaluateQuickRoast } from '../lab/verdict';
 import { loadState, recordQuickVerdict } from '../state';
 import { navigate } from '../router';
@@ -95,18 +94,9 @@ export function renderQuickLabView(container: HTMLElement): () => void {
     const scanner = showScannerOverlay(previewUrl, 'Preparing all 8 forensic detectors…');
     try {
       await nextFrame();
-      const [analysisCanvas, faceCanvas] = await Promise.all([
-        loadImageToCanvas(file, 512),
-        loadImageToCanvas(file, 1024),
-      ]);
-
-      scanner.update('Scanning faces for closed eyes & headroom…');
-      const faceOutcome = await detectFaces(faceCanvas);
-
-      scanner.update('Measuring sky hogging, blur, exposure & thirds…');
-      const imgData = canvasToImageData(analysisCanvas);
-      const metrics = analyzeImage(imgData, faceOutcome.faces);
-      metrics.faceDetectorStatus = faceOutcome.status;
+      const { metrics, faceCanvas } = await runForensics(file, {
+        onStage: (msg) => scanner.update(msg),
+      });
 
       const verdict = evaluateQuickRoast(metrics);
       const displayPreview = makeThumbnailDataUrl(faceCanvas, 900);

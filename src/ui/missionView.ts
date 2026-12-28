@@ -1,7 +1,6 @@
 import { getCaseById } from '../content/cases';
-import { analyzeImage } from '../lab/analyze';
-import { detectFaces } from '../lab/faces';
-import { canvasToImageData, loadImageToCanvas, makeThumbnailDataUrl } from '../lab/imageUtils';
+import { makeThumbnailDataUrl } from '../lab/imageUtils';
+import { runForensics } from '../lab/pipeline';
 import { evaluateCase } from '../lab/verdict';
 import { loadState, recordVerdict } from '../state';
 import { navigate } from '../router';
@@ -81,26 +80,11 @@ export function renderMissionView(container: HTMLElement, caseId: CaseId): () =>
     const scanner = showScannerOverlay(previewUrl, 'Loading exhibit into evidence frame…');
     try {
       await nextFrame();
-      let beforeSharpness: number | undefined;
-      if (opts?.beforeBlob) {
-        scanner.update('Measuring greasy BEFORE lens haze…');
-        const beforeCanvas = await loadImageToCanvas(opts.beforeBlob, 512);
-        const beforeData = canvasToImageData(beforeCanvas);
-        const beforeMetrics = analyzeImage(beforeData, []);
-        beforeSharpness = beforeMetrics.sharpness;
-      }
-
-      scanner.update('Scaling exhibit & running on-device face scan…');
-      const [analysisCanvas, faceCanvas] = await Promise.all([
-        loadImageToCanvas(targetBlob, 512),
-        loadImageToCanvas(targetBlob, 1024),
-      ]);
-
-      const faceOutcome = await detectFaces(faceCanvas);
-      scanner.update('Checking sky ratio, horizon, exposure & sharpness…');
-      const imgData = canvasToImageData(analysisCanvas);
-      const metrics = analyzeImage(imgData, faceOutcome.faces, opts?.tiltDeg ?? null, beforeSharpness);
-      metrics.faceDetectorStatus = faceOutcome.status;
+      const { metrics, analysisCanvas, faceCanvas } = await runForensics(targetBlob, {
+        tiltDeg: opts?.tiltDeg ?? null,
+        beforeBlob: opts?.beforeBlob ?? null,
+        onStage: (msg) => scanner.update(msg),
+      });
 
       const verdict = evaluateCase(c, metrics);
       const thumbDataUrl = makeThumbnailDataUrl(analysisCanvas, 180);

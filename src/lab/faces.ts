@@ -1,5 +1,6 @@
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import type { FaceResult } from '../types';
+import { isEyesClosed } from './blink';
 
 const LEFT_EYE_IDX = [33, 160, 158, 133, 153, 144] as const;
 const RIGHT_EYE_IDX = [362, 385, 387, 263, 373, 380] as const;
@@ -28,6 +29,7 @@ async function createLandmarker(): Promise<FaceLandmarker | null> {
         runningMode: 'IMAGE',
         numFaces: 8,
         outputFaceBlendshapes: true,
+        outputFacialTransformationMatrixes: true,
       });
     } catch {
       return await FaceLandmarker.createFromOptions(vision, {
@@ -38,6 +40,7 @@ async function createLandmarker(): Promise<FaceLandmarker | null> {
         runningMode: 'IMAGE',
         numFaces: 8,
         outputFaceBlendshapes: true,
+        outputFacialTransformationMatrixes: true,
       });
     }
   } catch {
@@ -111,6 +114,42 @@ function sampleFaceLuminance(
   return count > 0 ? sum / count : 128;
 }
 
+/** Nose-width and lower-face ratios from mesh landmarks (pixel space). */
+function faceGeometry(
+  lm: ReadonlyArray<{ x: number; y: number }>,
+  width: number,
+  height: number,
+): { noseRatio?: number; lowerFaceRatio?: number } {
+  const pt = (i: number) => lm[i];
+  const need = [1, 10, 152, 33, 133, 362, 263, 234, 454, 129, 358];
+  if (need.some((i) => !pt(i))) return {};
+  const px = (i: number) => ({ x: pt(i).x * width, y: pt(i).y * height });
+  const d = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+  const faceW = d(px(234), px(454));
+  const noseW = d(px(129), px(358));
+  const eyeMid = {
+    x: (px(33).x + px(133).x + px(362).x + px(263).x) / 4,
+    y: (px(33).y + px(133).y + px(362).y + px(263).y) / 4,
+  };
+  const nose = px(1);
+  const chin = px(152);
+  const upper = d(eyeMid, nose);
+  const lower = d(nose, chin);
+  return {
+    ...(faceW > 1 ? { noseRatio: noseW / faceW } : {}),
+    ...(upper > 1 ? { lowerFaceRatio: lower / upper } : {}),
+  };
+}
+
+/** Pitch/yaw (degrees) from MediaPipe's column-major 4x4 facial transformation matrix. */
+function poseFromMatrix(data?: ArrayLike<number>): { pitch?: number; yaw?: number } {
+  if (!data || data.length < 16) return {};
+  const m = (r: number, c: number) => data[c * 4 + r];
+  const pitch = (Math.atan2(m(2, 1), m(2, 2)) * 180) / Math.PI;
+  const yaw = (Math.asin(Math.max(-1, Math.min(1, -m(2, 0)))) * 180) / Math.PI;
+  return Number.isFinite(pitch) && Number.isFinite(yaw) ? { pitch, yaw } : {};
+}
+
 /**
  * Runs on-device MediaPipe FaceLandmarker detection on a canvas, returning normalized
  * face boxes, blink blendshapes, EAR-assisted eyesClosed flag, headroom check, and
@@ -165,20 +204,24 @@ export async function detectFaces(
       const categories = result.faceBlendshapes?.[i]?.categories ?? [];
       let leftBlink = 0;
       let rightBlink = 0;
+      let smileL = 0;
+      let smileR = 0;
       for (const cat of categories) {
         if (cat.categoryName === 'eyeBlinkLeft') leftBlink = cat.score;
         else if (cat.categoryName === 'eyeBlinkRight') rightBlink = cat.score;
+        else if (cat.categoryName === 'mouthSmileLeft') smileL = cat.score;
+        else if (cat.categoryName === 'mouthSmileRight') smileR = cat.score;
       }
+      const smile = (smileL + smileR) * 0.5;
 
       const leftEar = computeEar(landmarks, LEFT_EYE_IDX, workCanvas.width, workCanvas.height);
       const rightEar = computeEar(landmarks, RIGHT_EYE_IDX, workCanvas.width, workCanvas.height);
       const ear = (leftEar + rightEar) * 0.5;
 
-      const eyesClosed =
-        (leftBlink >= 0.45 && rightBlink >= 0.45) ||
-        Math.max(leftBlink, rightBlink) >= 0.62 ||
-        (leftBlink + rightBlink) * 0.5 >= 0.48 ||
-        ear < 0.17;
+      const eyesClosed = isEyesClosed(leftBlink, rightBlink, ear, smile);
+
+      const geo = faceGeometry(landmarks, workCanvas.width, workCanvas.height);
+      const pose = poseFromMatrix(result.facialTransformationMatrixes?.[i]?.data);
 
       const headCropped = box.y < 0.03;
       const faceLuminance = sampleFaceLuminance(imgData, box);
@@ -190,6 +233,10 @@ export async function detectFaces(
         eyesClosed,
         headCropped,
         faceLuminance,
+        smile,
+        ear,
+        ...geo,
+        ...pose,
       });
     }
 

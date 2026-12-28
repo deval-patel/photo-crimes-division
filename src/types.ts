@@ -21,7 +21,10 @@ export type CheckName =
   | 'headroom'
   | 'tilt'
   | 'macroDetail'
-  | 'beforeAfterSharpness';
+  | 'beforeAfterSharpness'
+  | 'backlight'
+  | 'distortion'
+  | 'lightQuality';
 
 export type RankId =
   | 'menace'
@@ -45,6 +48,9 @@ export type RoastCrimeKey =
   | 'NOISY'
   | 'HEAD_CROPPED'
   | 'TOO_FAR'
+  | 'BACKLIT'
+  | 'WARPED'
+  | 'HARSH_LIGHT'
   | 'LOW_SCORE'
   | 'PASS_BARELY'
   | 'PASS_SOLID'
@@ -82,6 +88,14 @@ export interface CaseThresholds {
   maxNoise?: number;
   minComposition?: number;
   minMacroDetail?: number;
+  /** Night scenes: only flag underexposure when the frame is nearly black. */
+  nightMode?: boolean;
+  /** Max allowed (background − face) luminance gap before a face counts as silhouetted. */
+  maxBacklightGap?: number;
+  /** Max fraction of frame width the largest face may occupy before it reads as a close-up warp. */
+  maxFaceWidth?: number;
+  /** Max face shadow-contrast (0..1) before light counts as harsh. */
+  maxFaceContrast?: number;
 }
 
 export interface CaseDef {
@@ -112,6 +126,36 @@ export interface FaceResult {
   eyesClosed: boolean;
   headCropped: boolean;
   faceLuminance: number;
+  /** Average mouthSmile blendshape (0..1); big grins squint the eyes. */
+  smile?: number;
+  /** Mean eye aspect ratio across both eyes. */
+  ear?: number;
+  /** Head pitch in degrees from the face transform (≈0 at eye level; strongly negative = camera below the chin). */
+  pitch?: number;
+  /** Head yaw in degrees (0 = facing the camera). */
+  yaw?: number;
+  /** Nose width ÷ face width; close-range wide-angle shots inflate the nose. */
+  noseRatio?: number;
+  /** (nose→chin) ÷ (eyes→nose) vertical distance; low-angle shots stretch the lower face. */
+  lowerFaceRatio?: number;
+}
+
+export interface SubjectResult {
+  /** COCO label from the on-device object detector (e.g. "person", "cup"). */
+  label: string;
+  score: number;
+  box: { x: number; y: number; width: number; height: number };
+}
+
+export interface FaceLightStats {
+  /** Mean face luminance (0..255). */
+  faceLum: number;
+  /** Mean luminance of everything outside the face boxes. */
+  bgLum: number;
+  /** Shadow contrast inside the face: (p90 − p10) / 255. */
+  contrast: number;
+  /** Eye band brightness ÷ cheek band brightness (low = deep eye-socket shadows). */
+  eyeShadowRatio: number;
 }
 
 export interface AnalysisMetrics {
@@ -127,6 +171,16 @@ export interface AnalysisMetrics {
   tiltDeg: number | null;
   faces: FaceResult[];
   faceDetectorStatus: 'ok' | 'unavailable';
+  /** Noise measured on a native-resolution centre crop (grain survives no downscale). */
+  noiseDetail?: number;
+  /** Lighting stats for the largest face, measured against the rest of the frame. */
+  faceLight?: FaceLightStats | null;
+  /** Largest face width as a fraction of frame width. */
+  largestFaceWidth?: number;
+  /** 35mm-equivalent focal length from EXIF, when the file carries it. */
+  focal35?: number | null;
+  /** On-device object detections (normalized boxes), largest first. */
+  subjects?: SubjectResult[];
   beforeSharpness?: number;
 }
 

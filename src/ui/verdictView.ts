@@ -106,7 +106,7 @@ export function renderVerdictView(container: HTMLElement, id: CaseId | 'quick'):
   const graduated = isGraduated(state);
   const nextUncleared = !isQuick
     ? CASES.find((c) => c.id > (id as CaseId) && !state.cases[c.id]?.cleared) ??
-      CASES.find((c) => !state.cases[c.id]?.cleared) ??
+      CASES.find((c) => c.id !== (id as CaseId) && !state.cases[c.id]?.cleared) ??
       null
     : null;
 

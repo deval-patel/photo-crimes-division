@@ -10,7 +10,8 @@ import {
   thumbSuspect,
 } from '../src/lab/analyze';
 import { pickRoast } from '../src/content/roasts';
-import { evaluateCase, evaluateQuickRoast } from '../src/lab/verdict';
+import { evaluateCase, evaluateQuickRoast, warpReason } from '../src/lab/verdict';
+import { isEyesClosed } from '../src/lab/blink';
 import type { AnalysisMetrics, CaseDef, FaceResult, RoastCrimeKey } from '../src/types';
 
 function makeImage(
@@ -209,15 +210,21 @@ describe('analyzeImage pure ImageData metrics', () => {
     expect(compositionScore(thirdsImg, centerFace)).toBeLessThanOrEqual(55);
   });
 
-  it('thumbSuspect catches a smooth dark corner blob and ignores clean frames', () => {
-    const clean = makeImage(120, 120, () => [160, 155, 148]);
-    const thumbed = makeImage(120, 120, (x, y) => {
-      if (x < 28 && y < 28) return [12, 10, 10];
-      return [165, 158, 150];
-    });
+  it('thumbSuspect catches a skin-toned out-of-focus corner blob but ignores dark vignettes and soft frames', () => {
+    // Detailed scene: fine checker texture everywhere
+    const scene = (x: number, y: number): [number, number, number] =>
+      (x + y) % 4 < 2 ? [190, 185, 178] : [70, 75, 80];
+    const clean = makeImage(120, 120, scene);
+    const thumbed = makeImage(120, 120, (x, y) => (x < 28 && y < 28 ? [205, 150, 120] : scene(x, y)));
+    const vignette = makeImage(120, 120, (x, y) => (x < 28 && y < 28 ? [14, 12, 12] : scene(x, y)));
+    const softFrame = makeImage(120, 120, (x, y) => (x < 28 && y < 28 ? [205, 150, 120] : [140, 135, 130]));
 
     expect(thumbSuspect(thumbed)).toBe(true);
     expect(thumbSuspect(clean)).toBe(false);
+    expect(thumbSuspect(vignette)).toBe(false);
+    expect(thumbSuspect(softFrame)).toBe(false);
+    // A globally soft photo (low frame sharpness) never convicts a corner
+    expect(thumbSuspect(thumbed, 60)).toBe(false);
   });
 
   it('noise distinguishes clean frames from grainy frames', () => {
@@ -384,6 +391,11 @@ describe('evaluateCase verdict rules', () => {
     expect(stillBlurryCase1.verdictStamp).toBe('GUILTY');
     expect(stillBlurryCase1.primaryCrime).toBe('BLUR');
 
+    // AFTER far blurrier than BEFORE (lens got dirtier / shots swapped) must not pass on absolute sharpness
+    const gotWorse = evaluateCase(case1, makeMetrics({ beforeSharpness: 1356, sharpness: 79 }));
+    expect(gotWorse.passed).toBe(false);
+    expect(gotWorse.findings.find((f) => f.code === 'BEFORE_AFTER')?.status).toBe('fail');
+
     const case2 = makeCase({
       id: 2,
       caseCode: 'PCD-02',
@@ -409,6 +421,100 @@ describe('evaluateCase verdict rules', () => {
     expect(res.passed).toBe(false);
     expect(res.primaryCrime).toBe('CLOSED_EYES');
     expect(res.findings.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('Dec 28 accuracy fixes', () => {
+  const caseOf = (id: CaseDef['id'], checks: CaseDef['checks'], thresholds: CaseDef['thresholds']) =>
+    makeCase({ id, caseCode: `PCD-${String(id).padStart(2, '0')}`, checks, thresholds });
+
+  it('big grins are not blinks, but truly shut eyes still are', () => {
+    // Ali-style grin: blink scores elevated by cheek squint, eyes still open (EAR ~0.19)
+    expect(isEyesClosed(0.29, 0.35, 0.192, 0.93)).toBe(false);
+    // Low-angle smiling selfie that the old rule flagged (EAR 0.156)
+    expect(isEyesClosed(0.49, 0.37, 0.156, 0.68)).toBe(false);
+    // Smiling with eyes fully shut
+    expect(isEyesClosed(0.63, 0.56, 0.053, 0.93)).toBe(true);
+    // Neutral face, classic blink
+    expect(isEyesClosed(0.8, 0.75, 0.12, 0.05)).toBe(true);
+    expect(isEyesClosed(0.1, 0.1, 0.28, 0.05)).toBe(false);
+  });
+
+  it('Case 6 convicts a backlit silhouette and acquits a lit face', () => {
+    const c6 = caseOf(6, ['exposure', 'sharpness', 'faces', 'backlight'], { minScore: 65, requireFaces: true, maxBacklightGap: 45 });
+    const face = [makeFace({ faceLuminance: 120 })];
+    const silhouette = evaluateCase(
+      c6,
+      makeMetrics({ faces: [makeFace({ faceLuminance: 12 })], faceLight: { faceLum: 12, bgLum: 125, contrast: 0.09, eyeShadowRatio: 1 } }),
+    );
+    expect(silhouette.passed).toBe(false);
+    expect(silhouette.primaryCrime).toBe('BACKLIT');
+    const lit = evaluateCase(c6, makeMetrics({ faces: face, faceLight: { faceLum: 120, bgLum: 134, contrast: 0.38, eyeShadowRatio: 1.05 } }));
+    expect(lit.passed).toBe(true);
+  });
+
+  it('Case 7 reads grain from the full-res crop and tolerates night darkness', () => {
+    const c7 = caseOf(7, ['noise', 'sharpness', 'exposure'], { minScore: 62, maxNoise: 6, nightMode: true });
+    const dark = { mean: 36, clipHi: 0, clipLo: 0.14 };
+    const grainy = evaluateCase(c7, makeMetrics({ exposure: dark, noise: 6, noiseDetail: 9.8 }));
+    expect(grainy.passed).toBe(false);
+    expect(grainy.primaryCrime).toBe('NOISY');
+    const clean = evaluateCase(c7, makeMetrics({ exposure: { mean: 60, clipHi: 0, clipLo: 0.03 }, noise: 1.9, noiseDetail: 2 }));
+    expect(clean.passed).toBe(true);
+    expect(clean.findings.some((f) => f.status === 'fail')).toBe(false);
+  });
+
+  it('Case 9 flags low-angle / ultrawide warp but not an eye-level portrait', () => {
+    const c9 = caseOf(9, ['faces', 'headroom', 'exposure', 'sharpness', 'distortion'], {
+      minScore: 68,
+      requireFaces: true,
+      requireHeadroom: true,
+      maxFaceWidth: 0.55,
+    });
+    const lowAngle = makeMetrics({ faces: [makeFace({ pitch: -23, lowerFaceRatio: 6.4 })] });
+    expect(warpReason(lowAngle)).toContain('below eye level');
+    const warped = evaluateCase(c9, lowAngle);
+    expect(warped.passed).toBe(false);
+    expect(warped.primaryCrime).toBe('WARPED');
+    expect(warpReason(makeMetrics({ focal35: 13, faces: [makeFace({ box: { x: 0.3, y: 0.3, width: 0.3, height: 0.35 } })] }))).toContain('Ultrawide');
+    const eyeLevel = evaluateCase(c9, makeMetrics({ faces: [makeFace({ pitch: 1, lowerFaceRatio: 2.1 })] }));
+    expect(eyeLevel.passed).toBe(true);
+  });
+
+  it('Case 12 convicts harsh midday light on faces', () => {
+    const c12 = caseOf(12, ['sharpness', 'exposure', 'faces', 'lightQuality'], { minScore: 76, forbidClosedEyes: true, maxFaceContrast: 0.53 });
+    const faces = [makeFace(), makeFace({ box: { x: 0.55, y: 0.25, width: 0.15, height: 0.2 } })];
+    const harsh = evaluateCase(c12, makeMetrics({ faces, faceLight: { faceLum: 114, bgLum: 125, contrast: 0.61, eyeShadowRatio: 1.28 } }));
+    expect(harsh.passed).toBe(false);
+    expect(harsh.primaryCrime).toBe('HARSH_LIGHT');
+    const soft = evaluateCase(c12, makeMetrics({ faces, faceLight: { faceLum: 114, bgLum: 100, contrast: 0.37, eyeShadowRatio: 1.38 } }));
+    expect(soft.passed).toBe(true);
+  });
+
+  it('Case 11 treats a room full of separate objects as a wide shot', () => {
+    const c11 = caseOf(11, ['macroDetail', 'sharpness', 'exposure'], { minScore: 66, minMacroDetail: 45, minSharpness: 65 });
+    const person = (x: number) => ({ label: 'person', score: 0.6, box: { x, y: 0.3, width: 0.15, height: 0.3 } });
+    const cafe = evaluateCase(c11, makeMetrics({ macroDetail: 84, subjects: [person(0), person(0.2), person(0.4), person(0.6)] }));
+    expect(cafe.passed).toBe(false);
+    expect(cafe.primaryCrime).toBe('TOO_FAR');
+    const latte = evaluateCase(
+      c11,
+      makeMetrics({ macroDetail: 91, subjects: [{ label: 'cup', score: 0.5, box: { x: 0, y: 0, width: 1, height: 1 } }] }),
+    );
+    expect(latte.passed).toBe(true);
+  });
+
+  it('a possible thumb is only a warning on cases that do not grade it, and acquittals show no FAIL rows', () => {
+    const c4 = caseOf(4, ['composition', 'skyRatio', 'sharpness'], { minScore: 66, minComposition: 52, maxSkyRatio: 0.58 });
+    const res = evaluateCase(c4, makeMetrics({ composition: 73, thumbSuspect: true }));
+    expect(res.passed).toBe(true);
+    expect(res.findings.find((f) => f.code === 'THUMB')?.status).toBe('warn');
+    expect(res.findings.some((f) => f.status === 'fail')).toBe(false);
+
+    const dead = evaluateCase(c4, makeMetrics({ composition: 45 }));
+    expect(dead.passed).toBe(false);
+    expect(dead.primaryCrime).toBe('DEAD_CENTER');
+    expect(dead.findings.find((f) => f.code === 'COMPOSITION')?.status).toBe('fail');
   });
 });
 

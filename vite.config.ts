@@ -42,7 +42,7 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,webp,svg,woff2,wasm,task}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,webp,svg,woff2,wasm,task,tflite}'],
         globIgnores: [
           '**/vision_wasm_nosimd_internal.*',
           '**/vision_wasm_module_internal.*',

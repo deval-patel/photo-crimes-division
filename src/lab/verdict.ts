@@ -38,6 +38,12 @@ const REAL_FIXES: Record<RoastCrimeKey, string> = {
     'Pixel 9 Pro XL fix: Use the 3×3 Grid at eye level, leave a clean slice of headroom above the hair, and keep eyes near the top third line instead of chopping foreheads.',
   TOO_FAR:
     'Pixel 9 Pro XL fix: Enable Macro Focus → Auto/On in Settings, step physically closer until the yellow flower icon appears, and stand off-axis so you do not shade your subject.',
+  BACKLIT:
+    'Pixel 9 Pro XL fix: Turn your subject so the light hits their FACE (or swap places with them). If you must keep the bright background, tap their face on screen, then open the controls icon and push Shadows and Brightness up until the face is clear.',
+  WARPED:
+    'Pixel 9 Pro XL fix: Never use 0.5× for faces. Step back a few feet, tap 2× (or switch to Portrait mode), and hold the phone at eye level. Distance plus zoom keeps noses, foreheads, and chins their real size.',
+  HARSH_LIGHT:
+    'Pixel 9 Pro XL fix: Move people into open shade or next to a window, or shoot in golden hour. In full sun, turn them so the sun is behind or beside them, tap their face, and lower Brightness slightly so highlights survive.',
   LOW_SCORE:
     'Pixel 9 Pro XL fix: Clean the visor lenses, switch on 3×3 Grid + Framing hints, face the best light source, and shoot at an optical stop (0.5× / 1× / 2× / 5×).',
   PASS_BARELY:
@@ -55,7 +61,16 @@ function scoreSharpness(value: number, minSharp: number): number {
   return clamp((value / Math.max(1, minSharp)) * 62, 0, 62);
 }
 
-function scoreExposure(exp: AnalysisMetrics['exposure']): number {
+function scoreExposure(exp: AnalysisMetrics['exposure'], night = false): number {
+  if (night) {
+    // A night photo SHOULD be dark; only punish crushed or blown frames.
+    let n = 96;
+    if (exp.mean < 30) n -= (30 - exp.mean) * 2.2;
+    if (exp.mean > 150) n -= (exp.mean - 150) * 1.2;
+    if (exp.clipLo > 0.4) n -= (exp.clipLo - 0.4) * 120;
+    if (exp.clipHi > 0.1) n -= (exp.clipHi - 0.1) * 140;
+    return clamp(n, 0, 100);
+  }
   let s = 96;
   if (exp.mean < 78) s -= (78 - exp.mean) * 1.15;
   if (exp.mean > 182) s -= (exp.mean - 182) * 1.15;
@@ -95,9 +110,51 @@ function formatExposureLabel(exp: AnalysisMetrics['exposure']): string {
   return parts.join(' · ');
 }
 
-function hasExposureIssue(exp: AnalysisMetrics['exposure']): 'UNDEREXPOSED' | 'OVEREXPOSED' | null {
+function hasExposureIssue(
+  exp: AnalysisMetrics['exposure'],
+  night = false,
+): 'UNDEREXPOSED' | 'OVEREXPOSED' | null {
+  if (night) {
+    if (exp.mean < 20 || exp.clipLo > 0.55) return 'UNDEREXPOSED';
+    if (exp.mean > 170 || exp.clipHi > 0.25) return 'OVEREXPOSED';
+    return null;
+  }
   if (exp.mean < 58 || exp.clipLo > 0.35) return 'UNDEREXPOSED';
   if (exp.mean > 205 || exp.clipHi > 0.28) return 'OVEREXPOSED';
+  return null;
+}
+
+/** Noise reading used for verdicts: the near-native crop when available. */
+function noiseValue(metrics: AnalysisMetrics): number {
+  return metrics.noiseDetail ?? metrics.noise;
+}
+
+/** Face much darker than its surroundings (or simply too dark to see) = backlit silhouette. */
+function backlightGap(metrics: AnalysisMetrics): { gap: number; faceLum: number } | null {
+  const fl = metrics.faceLight;
+  if (!fl) return null;
+  return { gap: fl.bgLum - fl.faceLum, faceLum: fl.faceLum };
+}
+
+function isBacklit(metrics: AnalysisMetrics, maxGap: number): boolean {
+  const b = backlightGap(metrics);
+  return b !== null && (b.faceLum < 50 || b.gap > maxGap);
+}
+
+/**
+ * Wide-angle / low-angle face distortion. Returns a short reason or null.
+ * Signals: steep head pitch (camera far below/above eye level), a stretched lower face,
+ * an ultrawide EXIF focal length on a close face, or a face so large it must be at nose range.
+ */
+export function warpReason(metrics: AnalysisMetrics, maxFaceWidth = 0.55): string | null {
+  if (!metrics.faces.length) return null;
+  const face = metrics.faces.reduce((a, f) => (f.box.width > a.box.width ? f : a));
+  if (face.pitch !== undefined && Math.abs(face.pitch) > 15) {
+    return face.pitch < 0 ? `Camera ${Math.round(-face.pitch)}° below eye level` : `Camera ${Math.round(face.pitch)}° above eye level`;
+  }
+  if (face.lowerFaceRatio !== undefined && face.lowerFaceRatio > 3.2) return 'Lower face stretched (low angle)';
+  if (metrics.focal35 && metrics.focal35 <= 16 && face.box.width > 0.18) return `Ultrawide ${metrics.focal35}mm on a close face`;
+  if (face.box.width > maxFaceWidth) return `Face ${Math.round(face.box.width * 100)}% of frame width`;
   return null;
 }
 
@@ -114,7 +171,8 @@ export function evaluateCase(caseDef: CaseDef, metrics: AnalysisMetrics): Verdic
   const detectorOk = metrics.faceDetectorStatus === 'ok';
   const closedCount = metrics.faces.filter((f) => f.eyesClosed).length;
   const anyHeadCropped = metrics.faces.some((f) => f.headCropped);
-  const expIssue = hasExposureIssue(metrics.exposure);
+  const night = Boolean(thresholds.nightMode);
+  const expIssue = hasExposureIssue(metrics.exposure, night);
 
   const pushScore = (score: number, weight = 1) => {
     subscores.push({ score: clamp(score, 0, 100), weight });
@@ -129,15 +187,25 @@ export function evaluateCase(caseDef: CaseDef, metrics: AnalysisMetrics): Verdic
         if (before !== undefined && before > 0) {
           const deltaPct = Math.round(((after - before) / before) * 100);
           const improved = deltaPct >= 15 || after >= before + 15;
+          const regressed = deltaPct <= -20;
           const cleanAbs = after >= minSharp;
           let s: number;
           let status: FindingItem['status'];
-          if (improved && cleanAbs) {
+          if (regressed) {
+            // AFTER is clearly blurrier than BEFORE: the wipe made things worse (or the shots are swapped)
+            s = clamp(Math.min(45, scoreSharpness(after, minSharp) * 0.5), 0, 45);
+            status = 'fail';
+            hardFailCrimes.push('BLUR');
+          } else if (improved && cleanAbs) {
             s = clamp(82 + Math.min(18, deltaPct * 0.25), 82, 100);
             status = 'pass';
-          } else if (cleanAbs) {
+          } else if (cleanAbs && deltaPct >= 0) {
             s = clamp(scoreSharpness(after, minSharp), 70, 96);
             status = 'pass';
+          } else if (cleanAbs) {
+            // Slightly softer after wiping: acceptable but not proof the wipe helped
+            s = clamp(scoreSharpness(after, minSharp) * 0.8, 55, 72);
+            status = 'warn';
           } else if (improved && after >= minSharp * 0.75) {
             s = clamp(60 + Math.min(10, deltaPct * 0.12), 60, 70);
             status = 'warn';
@@ -186,12 +254,12 @@ export function evaluateCase(caseDef: CaseDef, metrics: AnalysisMetrics): Verdic
       }
 
       case 'exposure': {
-        const s = scoreExposure(metrics.exposure);
+        const s = scoreExposure(metrics.exposure, night);
         const status: FindingItem['status'] =
           expIssue !== null ? 'fail' : s >= 68 ? 'pass' : 'warn';
         findings.push({
           code: 'EXPOSURE',
-          label: 'Exposure',
+          label: night ? 'Night Exposure' : 'Exposure',
           value: formatExposureLabel(metrics.exposure),
           status,
         });
@@ -231,7 +299,7 @@ export function evaluateCase(caseDef: CaseDef, metrics: AnalysisMetrics): Verdic
           code: 'COMPOSITION',
           label: 'Rule of Thirds',
           value: `${Math.round(s)}/100 (min ${minComp})`,
-          status: ok ? 'pass' : s >= minComp - 12 ? 'warn' : 'fail',
+          status: ok ? 'pass' : thresholds.minComposition !== undefined || s < minComp - 12 ? 'fail' : 'warn',
         });
         pushScore(s, thresholds.minComposition !== undefined ? 1.5 : 1);
         break;
@@ -245,7 +313,7 @@ export function evaluateCase(caseDef: CaseDef, metrics: AnalysisMetrics): Verdic
         findings.push({
           code: 'THUMB',
           label: 'Corner Obstruction',
-          value: metrics.thumbSuspect ? 'Dark corner blob' : 'Clear',
+          value: metrics.thumbSuspect ? 'Finger-like blur in a corner' : 'Clear',
           status: metrics.thumbSuspect ? 'fail' : 'pass',
         });
         pushScore(s, 1);
@@ -254,15 +322,16 @@ export function evaluateCase(caseDef: CaseDef, metrics: AnalysisMetrics): Verdic
 
       case 'noise': {
         const maxNoise = thresholds.maxNoise ?? 15;
-        const s = scoreNoise(metrics.noise, maxNoise);
-        const ok = metrics.noise <= maxNoise;
+        const nv = noiseValue(metrics);
+        const s = scoreNoise(nv, maxNoise);
+        const ok = nv <= maxNoise;
         if (!ok && thresholds.maxNoise !== undefined) {
           hardFailCrimes.push('NOISY');
         }
         findings.push({
           code: 'NOISE',
           label: 'Grain / Noise',
-          value: `${metrics.noise.toFixed(1)} (max ${maxNoise})`,
+          value: `${nv.toFixed(1)} (max ${maxNoise})`,
           status: ok ? 'pass' : 'fail',
         });
         pushScore(s, thresholds.maxNoise !== undefined ? 1.4 : 1);
@@ -427,21 +496,101 @@ export function evaluateCase(caseDef: CaseDef, metrics: AnalysisMetrics): Verdic
           status: ok ? 'pass' : 'fail',
         });
         pushScore(s, 1.6);
+
+        // A close-up fills the frame with ONE subject; a room full of separate objects is a wide shot.
+        if (metrics.subjects) {
+          const objects = metrics.subjects.filter((o) => o.score >= 0.4);
+          const biggest = objects.reduce((m, o) => Math.max(m, o.box.width * o.box.height), 0);
+          const busy = objects.length >= 4;
+          const tiny = objects.length > 0 && biggest < 0.1;
+          if (busy || tiny) {
+            hardFailCrimes.push('TOO_FAR');
+            findings.push({
+              code: 'FILL',
+              label: 'Frame Fill',
+              value: busy ? `${objects.length} separate objects — wide shot` : `Subject ${Math.round(biggest * 100)}% of frame`,
+              status: 'fail',
+            });
+            pushScore(25, 1.4);
+          } else {
+            findings.push({
+              code: 'FILL',
+              label: 'Frame Fill',
+              value: objects.length ? `Subject ${Math.round(biggest * 100)}% of frame` : 'Single close subject',
+              status: 'pass',
+            });
+          }
+        }
+        break;
+      }
+
+      case 'backlight': {
+        const maxGap = thresholds.maxBacklightGap ?? 45;
+        const b = backlightGap(metrics);
+        if (!b) {
+          findings.push({ code: 'BACKLIGHT', label: 'Face vs Background', value: 'No face to meter', status: 'warn' });
+          if (thresholds.requireFaces) pushScore(30, 1.5);
+          break;
+        }
+        const backlit = isBacklit(metrics, maxGap);
+        if (backlit) hardFailCrimes.push('BACKLIT');
+        findings.push({
+          code: 'BACKLIGHT',
+          label: 'Face vs Background',
+          value: `face ${Math.round(b.faceLum)} · bg ${Math.round(metrics.faceLight!.bgLum)} (gap ≤ ${maxGap})`,
+          status: backlit ? 'fail' : b.gap > maxGap * 0.7 ? 'warn' : 'pass',
+        });
+        pushScore(backlit ? clamp(45 - (b.gap - maxGap) * 0.4, 5, 45) : clamp(96 - Math.max(0, b.gap) * 0.5, 70, 96), 1.8);
+        break;
+      }
+
+      case 'distortion': {
+        if (!metrics.faces.length) {
+          findings.push({ code: 'WARP', label: 'Lens Distortion', value: 'No face to measure', status: 'warn' });
+          break;
+        }
+        const reason = warpReason(metrics, thresholds.maxFaceWidth ?? 0.55);
+        if (reason) hardFailCrimes.push('WARPED');
+        findings.push({
+          code: 'WARP',
+          label: 'Lens Distortion',
+          value: reason ?? (metrics.focal35 ? `Eye level · ${metrics.focal35}mm` : 'Eye level, natural proportions'),
+          status: reason ? 'fail' : 'pass',
+        });
+        pushScore(reason ? 20 : 95, 1.6);
+        break;
+      }
+
+      case 'lightQuality': {
+        const fl = metrics.faceLight;
+        const maxContrast = thresholds.maxFaceContrast ?? 0.53;
+        if (!fl) {
+          findings.push({ code: 'LIGHT', label: 'Light Quality', value: 'No face to read', status: 'warn' });
+          break;
+        }
+        const harsh = fl.contrast > maxContrast;
+        if (harsh) hardFailCrimes.push('HARSH_LIGHT');
+        findings.push({
+          code: 'LIGHT',
+          label: 'Light on Faces',
+          value: `${harsh ? 'Hard' : 'Soft'} · ${Math.round(fl.contrast * 100)} (max ${Math.round(maxContrast * 100)})`,
+          status: harsh ? 'fail' : fl.contrast > maxContrast - 0.05 ? 'warn' : 'pass',
+        });
+        pushScore(harsh ? 30 : clamp(100 - fl.contrast * 60, 72, 98), 1.6);
         break;
       }
     }
   }
 
-  // Flag obvious finger obstruction even on cases that don't explicitly list 'thumb'
+  // Possible finger in a corner on cases that don't grade it: a warning and a score dent, never a conviction
   let thumbPenalty = 0;
   if (metrics.thumbSuspect && !checks.includes('thumb')) {
-    hardFailCrimes.push('THUMB');
-    thumbPenalty = 20;
+    thumbPenalty = 8;
     findings.push({
       code: 'THUMB',
-      label: 'Corner Obstruction',
-      value: 'Dark corner blob',
-      status: 'fail',
+      label: 'Corner Check',
+      value: 'Possible finger in a corner',
+      status: 'warn',
     });
   }
 
@@ -474,6 +623,13 @@ export function evaluateCase(caseDef: CaseDef, metrics: AnalysisMetrics): Verdic
 
   const passed = hardFailCrimes.length === 0 && score >= thresholds.minScore;
 
+  // An acquittal never shows a red FAIL row: anything that failed softly becomes a warning.
+  if (passed) {
+    for (const f of findings) {
+      if (f.status === 'fail') f.status = 'warn';
+    }
+  }
+
   let primaryCrime: RoastCrimeKey;
   if (passed) {
     primaryCrime = score >= 90 ? 'PASS_LEGEND' : score >= 78 ? 'PASS_SOLID' : 'PASS_BARELY';
@@ -483,6 +639,9 @@ export function evaluateCase(caseDef: CaseDef, metrics: AnalysisMetrics): Verdic
       'SKY_HOG',
       'HEAD_CROPPED',
       'NO_FACE',
+      'BACKLIT',
+      'WARPED',
+      'HARSH_LIGHT',
       'DRUNK_HORIZON',
       'THUMB',
       'BLUR',
@@ -530,6 +689,9 @@ export function evaluateQuickRoast(metrics: AnalysisMetrics): VerdictResult {
   const closedCount = metrics.faces.filter((f) => f.eyesClosed).length;
   const anyHeadCropped = metrics.faces.some((f) => f.headCropped);
   const expIssue = hasExposureIssue(metrics.exposure);
+  const backlit = metrics.faces.length > 0 && isBacklit(metrics, 60);
+  const warp = warpReason(metrics);
+  const harsh = metrics.faceLight ? metrics.faceLight.contrast > 0.58 : false;
 
   const skyS = scoreSky(metrics.skyRatio, 0.45);
   if (metrics.skyRatio > 0.48) crimes.push('SKY_HOG');
@@ -567,6 +729,14 @@ export function evaluateQuickRoast(metrics: AnalysisMetrics): VerdictResult {
         value: 'Forehead clipped',
         status: 'fail',
       });
+    } else if (backlit) {
+      crimes.push('BACKLIT');
+      faceScore = 30;
+      findings.push({ code: 'BACKLIGHT', label: 'Face vs Background', value: 'Silhouetted face', status: 'fail' });
+    } else if (warp) {
+      crimes.push('WARPED');
+      faceScore = 40;
+      findings.push({ code: 'WARP', label: 'Lens Distortion', value: warp, status: 'fail' });
     } else {
       faceScore = 95;
       findings.push({
@@ -612,22 +782,26 @@ export function evaluateQuickRoast(metrics: AnalysisMetrics): VerdictResult {
     status: compS >= 58 ? 'pass' : compS >= 42 ? 'warn' : 'fail',
   });
 
-  const noiseS = scoreNoise(metrics.noise, 15);
-  if (metrics.noise > 18) crimes.push('NOISY');
+  const nv = noiseValue(metrics);
+  const noiseS = scoreNoise(nv, 7);
+  if (nv > 11) crimes.push('NOISY');
   findings.push({
     code: 'NOISE',
     label: 'Noise',
-    value: `${metrics.noise.toFixed(1)}`,
-    status: metrics.noise <= 15 ? 'pass' : metrics.noise <= 18 ? 'warn' : 'fail',
+    value: `${nv.toFixed(1)}`,
+    status: nv <= 7 ? 'pass' : nv <= 11 ? 'warn' : 'fail',
   });
 
+  if (harsh) {
+    findings.push({ code: 'LIGHT', label: 'Light on Faces', value: 'Hard shadows', status: 'warn' });
+  }
+
   if (metrics.thumbSuspect) {
-    crimes.push('THUMB');
     findings.push({
       code: 'THUMB',
-      label: 'Corner Obstruction',
-      value: 'Dark corner blob',
-      status: 'fail',
+      label: 'Corner Check',
+      value: 'Possible finger in a corner',
+      status: 'warn',
     });
   }
 
@@ -648,11 +822,17 @@ export function evaluateQuickRoast(metrics: AnalysisMetrics): VerdictResult {
     compS * 0.16 +
     noiseS * 0.1 +
     faceScore * 0.16 -
-    (metrics.thumbSuspect ? 20 : 0);
+    (metrics.thumbSuspect ? 8 : 0) -
+    (harsh ? 6 : 0);
   const score = Math.round(clamp(weighted, 0, 100));
 
   const severeCrimes = crimes.filter((c) => c !== 'DEAD_CENTER');
   const passed = severeCrimes.length === 0 && score >= 68;
+  if (passed) {
+    for (const f of findings) {
+      if (f.status === 'fail') f.status = 'warn';
+    }
+  }
 
   let primaryCrime: RoastCrimeKey;
   if (passed) {
@@ -661,8 +841,9 @@ export function evaluateQuickRoast(metrics: AnalysisMetrics): VerdictResult {
     const priority: RoastCrimeKey[] = [
       'CLOSED_EYES',
       'SKY_HOG',
-      'THUMB',
       'HEAD_CROPPED',
+      'BACKLIT',
+      'WARPED',
       'BLUR',
       'DRUNK_HORIZON',
       'OVEREXPOSED',

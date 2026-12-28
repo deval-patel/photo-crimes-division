@@ -164,7 +164,7 @@ export const CASES: CaseDef[] = [
     checks: ['composition', 'skyRatio', 'sharpness'],
     thresholds: {
       minScore: 66,
-      minComposition: 58,
+      minComposition: 52,
       maxSkyRatio: 0.58,
     },
   },
@@ -244,10 +244,12 @@ export const CASES: CaseDef[] = [
     interactive: 'none',
     missionMode: 'single',
     missionBrief:
-      'Photograph a person or subject near a bright window or outdoor backlight with properly exposed facial detail—no crushed silhouettes and no radioactive blown highlights.',
-    checks: ['exposure', 'sharpness', 'faces'],
+      'Photograph a person standing near a bright window or outdoor backlight with their face properly exposed—the lab meters the face against the background, so no crushed silhouettes and no radioactive blown highlights.',
+    checks: ['exposure', 'sharpness', 'faces', 'backlight'],
     thresholds: {
       minScore: 65,
+      requireFaces: true,
+      maxBacklightGap: 45,
     },
   },
   {
@@ -284,11 +286,12 @@ export const CASES: CaseDef[] = [
     interactive: 'none',
     missionMode: 'single',
     missionBrief:
-      'Shoot a dim indoor, evening, or night scene using Night Sight while braced steady. Beat noise ≤ 18 with crisp focus and legible exposure.',
+      'Shoot a dim indoor, evening, or night scene using Night Sight while braced steady. The lab inspects grain at full resolution: beat noise ≤ 6 with crisp focus. Dark is fine—it is night.',
     checks: ['noise', 'sharpness', 'exposure'],
     thresholds: {
       minScore: 62,
-      maxNoise: 18,
+      maxNoise: 6,
+      nightMode: true,
     },
   },
   {
@@ -368,12 +371,13 @@ export const CASES: CaseDef[] = [
     interactive: 'lineup-portrait',
     missionMode: 'single',
     missionBrief:
-      'Spot the guilty warped ultrawide portrait in the Lineup Game, then submit a flattering eye-level portrait with clean headroom and well-exposed faces.',
-    checks: ['faces', 'headroom', 'exposure', 'sharpness'],
+      'Spot the guilty warped ultrawide portrait in the Lineup Game, then submit a flattering eye-level portrait (2× or Portrait mode, from a few feet back) with clean headroom and well-exposed faces. The lab checks camera angle and lens warp.',
+    checks: ['faces', 'headroom', 'exposure', 'sharpness', 'distortion'],
     thresholds: {
       minScore: 68,
       requireFaces: true,
       requireHeadroom: true,
+      maxFaceWidth: 0.55,
     },
   },
   {
@@ -495,12 +499,13 @@ export const CASES: CaseDef[] = [
     interactive: 'none',
     missionMode: 'single',
     missionBrief:
-      'Final Exam: submit ONE banger photo in good window light or golden hour that clears EVERY check—sharp, properly exposed, no thumb, skyRatio ≤ 45%, and zero closed eyes.',
-    checks: ['sharpness', 'exposure', 'skyRatio', 'composition', 'thumb', 'faces'],
+      'Final Exam: submit ONE banger photo of people in soft window light, open shade, or golden hour that clears EVERY check—soft light on faces (no harsh midday shadows), sharp, properly exposed, no thumb, skyRatio ≤ 45%, and zero closed eyes.',
+    checks: ['sharpness', 'exposure', 'skyRatio', 'composition', 'thumb', 'faces', 'lightQuality'],
     thresholds: {
       minScore: 76,
       maxSkyRatio: 0.45,
       forbidClosedEyes: true,
+      maxFaceContrast: 0.53,
     },
   },
 ];

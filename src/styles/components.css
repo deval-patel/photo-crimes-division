@@ -1090,7 +1090,8 @@
 .findings-table td:nth-child(2) {
   font-family: var(--font-mono);
   font-size: 11.5px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .findings-table td:last-child {
